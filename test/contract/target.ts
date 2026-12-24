@@ -1,0 +1,82 @@
+// The real database, as the test kit of the core wants it. The queries are those of the
+// README, so what people copy from there is what is tested.
+
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { type Db, MongoClient } from 'mongodb';
+import { z } from 'zod';
+import type { TestTarget } from 'zipcodekit/test-kit';
+import { connect } from '../../src/index.ts';
+
+const METERS = 1000;
+
+export const url = (): string =>
+  z.string().parse(process.env['ZIPCODEKIT_TEST_URL']);
+
+const [zipQuery, stateQuery, nearQuery, atQuery] = z
+  .tuple([z.string(), z.string(), z.string(), z.string()])
+  .parse(
+    Array.from(
+      readFileSync('README.md', 'utf8').matchAll(/```js\n(?<code>[^`]+)```/gu),
+      match => match.groups?.['code'],
+    ),
+  );
+
+type UsedOfDb = 'collection' | 'createCollection' | 'dropDatabase';
+
+/** Does something in the database on a connection of its own, as another program would. */
+export async function inDatabase<Result>(
+  work: (db: Readonly<Pick<Db, UsedOfDb>>) => Promise<Result>,
+): Promise<Result> {
+  const client = new MongoClient(url());
+  try {
+    return await work(client.db('zipcodekit'));
+  } finally {
+    await client.close();
+  }
+}
+
+// Runs a query of the README with these values for its variables.
+const run = async <Schema extends z.ZodType>(
+  schema: Schema,
+  code: string,
+  values: Readonly<Record<string, string | number>>,
+): Promise<z.output<Schema>> =>
+  await inDatabase(async db =>
+    schema.parse(await runInNewContext(code, { ...values, db })),
+  );
+
+const zipsSchema = z
+  .array(z.object({ zip: z.string() }))
+  .transform(found => found.map(({ zip }) => zip));
+
+const placeSchema = z
+  .object({ lon: z.number(), lat: z.number() })
+  .nullable()
+  .transform(place => place ?? undefined);
+
+export const target: TestTarget = {
+  connect: async () => await connect(url()),
+  async reset() {
+    await inDatabase(async db => await db.dropDatabase());
+  },
+  async markNewer() {
+    await inDatabase(
+      async db =>
+        await db
+          .collection('zipcodekit_parts')
+          .updateMany({}, { $set: { layout: 1000 } }),
+    );
+  },
+  queries: {
+    zip: async zip => await run(placeSchema, zipQuery, { zip }),
+    inState: async state => await run(zipsSchema, stateQuery, { state }),
+    near: async ({ lon, lat }, kilometers) =>
+      await run(zipsSchema, nearQuery, {
+        lon,
+        lat,
+        meters: kilometers * METERS,
+      }),
+    at: async ({ lon, lat }) => await run(zipsSchema, atQuery, { lon, lat }),
+  },
+};
