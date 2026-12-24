@@ -1,0 +1,28 @@
+{
+  "name": "@zipcodekit/mongodb",
+  "description": "MongoDB connector for Zipcode Kit. Coming soon.",
+  "author": "Anthony Hildoer <anthony@bluerival.com>",
+  "version": "0.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BlueRival/zipcodekit-mongodb-connector.git"
+  },
+  "homepage": "https://github.com/BlueRival/zipcodekit-mongodb-connector#readme",
+  "bugs": {
+    "url": "https://github.com/BlueRival/zipcodekit-mongodb-connector/issues"
+  },
+  "keywords": [
+    "zipcodekit",
+    "zip code",
+    "postal code",
+    "mongodb"
+  ],
+  "files": [
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT"
+}
