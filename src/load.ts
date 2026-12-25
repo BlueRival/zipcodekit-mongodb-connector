@@ -4,9 +4,9 @@
 
 import { type Dataset, type Load, type Part, PARTS } from 'zipcodekit';
 import { step, type Store } from './database.ts';
-import { documentsOf, LEDGER, live, loading } from './layout.ts';
+import { documentsOf, LEDGER, loading } from './layout.ts';
 import type { Lock } from './lock.ts';
-import { type Entry, makeIndexes } from './structure.ts';
+import { type Entry, makeIndexes, type Place } from './structure.ts';
 
 /** Removes what a load has left. */
 export async function clear(db: Store): Promise<void> {
@@ -15,21 +15,30 @@ export async function clear(db: Store): Promise<void> {
   }
 }
 
-async function publish(db: Store, part: Part, year: number): Promise<void> {
+async function publish(
+  { db, names }: Place,
+  part: Part,
+  year: number,
+): Promise<void> {
   await step(
-    db.collection(loading(part)).rename(live(part), { dropTarget: true }),
+    db
+      .collection(loading(part))
+      .rename(names.tables[part], { dropTarget: true }),
   );
   await step(
-    db.collection<Entry>(LEDGER).updateOne({ _id: part }, { $set: { year } }),
+    db
+      .collection<Entry>(LEDGER)
+      .updateOne({ _id: names.key(part) }, { $set: { year } }),
   );
 }
 
 /** Starts a load. The lock is released when it has ended either way. */
 export async function startLoad(
-  db: Store,
+  place: Place,
   { year, parts }: Dataset,
   lock: Lock,
 ): Promise<Load> {
+  const { db } = place;
   await clear(db);
   for (const part of parts) {
     await makeIndexes(db, part, loading(part));
@@ -43,7 +52,7 @@ export async function startLoad(
     async commit() {
       await lock.check();
       for (const part of parts) {
-        await publish(db, part, year);
+        await publish(place, part, year);
       }
       await lock.release();
     },

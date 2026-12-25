@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { type Db, MongoClient } from 'mongodb';
 import { z } from 'zod';
-import type { TestTarget } from 'zipcodekit/test-kit';
+import { PARTS, type Tables } from 'zipcodekit';
+import type { Queries, TestTarget } from 'zipcodekit/test-kit';
 import { connect } from '../../src/index.ts';
 
 const METERS = 1000;
@@ -55,8 +56,34 @@ const placeSchema = z
   .nullable()
   .transform(place => place ?? undefined);
 
+// The query of the README, asked of collections with other names.
+const withTables = (query: string, tables: Tables): string =>
+  PARTS.reduce(
+    (text, part) =>
+      text.replaceAll(
+        `zipcodekit_${part}`,
+        tables[part] ?? `zipcodekit_${part}`,
+      ),
+    query,
+  );
+
+const queriesOf = (tables: Tables): Queries => ({
+  zip: async zip =>
+    await run(placeSchema, withTables(zipQuery, tables), { zip }),
+  inState: async state =>
+    await run(zipsSchema, withTables(stateQuery, tables), { state }),
+  near: async ({ lon, lat }, kilometers) =>
+    await run(zipsSchema, withTables(nearQuery, tables), {
+      lon,
+      lat,
+      meters: kilometers * METERS,
+    }),
+  at: async ({ lon, lat }) =>
+    await run(zipsSchema, withTables(atQuery, tables), { lon, lat }),
+});
+
 export const target: TestTarget = {
-  connect: async () => await connect(url()),
+  connect: async destination => await connect(url(), destination),
   async reset() {
     await inDatabase(async db => await db.dropDatabase());
   },
@@ -68,15 +95,6 @@ export const target: TestTarget = {
           .updateMany({}, { $set: { layout: 1000 } }),
     );
   },
-  queries: {
-    zip: async zip => await run(placeSchema, zipQuery, { zip }),
-    inState: async state => await run(zipsSchema, stateQuery, { state }),
-    near: async ({ lon, lat }, kilometers) =>
-      await run(zipsSchema, nearQuery, {
-        lon,
-        lat,
-        meters: kilometers * METERS,
-      }),
-    at: async ({ lon, lat }) => await run(zipsSchema, atQuery, { lon, lat }),
-  },
+  queries: queriesOf({}),
+  queriesOf,
 };

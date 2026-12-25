@@ -3,10 +3,11 @@
 import { z } from 'zod';
 import { ConnectorError, type Part, PARTS } from 'zipcodekit';
 import { step, type Store } from './database.ts';
-import { INDEXES, LAYOUT, LEDGER, live } from './layout.ts';
+import { INDEXES, LAYOUT, LEDGER } from './layout.ts';
+import type { Names } from './names.ts';
 
 const entrySchema = z.object({
-  _id: z.enum(PARTS),
+  _id: z.string(),
   layout: z.int().min(0),
   year: z.int().optional(),
 });
@@ -18,22 +19,34 @@ export interface Entry {
   readonly year?: number;
 }
 
-type Known = z.output<typeof entrySchema>;
+/** A database, and the names of our collections in it. */
+export interface Place {
+  readonly db: Store;
+  readonly names: Names;
+}
 
-async function readLedger(db: Store): Promise<readonly Known[]> {
+interface Known extends Omit<z.output<typeof entrySchema>, '_id'> {
+  readonly part: Part;
+}
+
+// The ledger also has the collections that the person has under other names.
+async function readLedger({ db, names }: Place): Promise<readonly Known[]> {
   const found = db
     .collection<Entry>(LEDGER)
-    .find({ _id: { $in: [...PARTS] } })
-    .sort({ _id: 1 });
-  return z.array(entrySchema).parse(await step(found.toArray()));
+    .find({ _id: { $in: PARTS.map(part => names.key(part)) } });
+  const entries = z.array(entrySchema).parse(await step(found.toArray()));
+  return PARTS.flatMap(part => {
+    const entry = entries.find(({ _id }) => _id === names.key(part));
+    return entry === undefined ? [] : [{ ...entry, part }];
+  });
 }
 
 /** The parts whose collection is missing or older than this version makes it. */
 export async function missingParts(
-  db: Store,
+  place: Place,
   parts: readonly Part[],
 ): Promise<readonly Part[]> {
-  const known = await readLedger(db);
+  const known = await readLedger(place);
   if (known.some(({ layout }) => layout > LAYOUT)) {
     throw new ConnectorError(
       'newer_layout',
@@ -41,22 +54,25 @@ export async function missingParts(
     );
   }
   return parts.filter(
-    part => !known.some(({ _id, layout }) => _id === part && layout === LAYOUT),
+    part => !known.some(one => one.part === part && one.layout === LAYOUT),
   );
 }
 
 const inShell = (name: string, call: string, args: readonly object[]): string =>
-  `db.${name}.${call}(${args.map(value => JSON.stringify(value)).join(', ')});`;
+  `db.getCollection('${name}').${call}(${args.map(value => JSON.stringify(value)).join(', ')});`;
 
 /** The same steps as `make`, as a person types them in mongosh. */
-export const stepsInShell = (part: Part): readonly string[] => [
+export const stepsInShell = (
+  { tables, key: keyOf }: Names,
+  part: Part,
+): readonly string[] => [
   ...INDEXES[part].map(({ key, unique }) =>
     unique === undefined
-      ? inShell(live(part), 'createIndex', [key])
-      : inShell(live(part), 'createIndex', [key, { unique }]),
+      ? inShell(tables[part], 'createIndex', [key])
+      : inShell(tables[part], 'createIndex', [key, { unique }]),
   ),
   inShell(LEDGER, 'updateOne', [
-    { _id: part },
+    { _id: keyOf(part) },
     { $set: { layout: LAYOUT } },
     { upsert: true },
   ]),
@@ -77,40 +93,48 @@ export async function makeIndexes(
   );
 }
 
-async function refuseTakenName(db: Store, part: Part): Promise<void> {
+async function refuseTakenName(place: Place, part: Part): Promise<void> {
+  const name = place.names.tables[part];
   const [taken] = await step(
-    db.listCollections({ name: live(part) }, { nameOnly: true }).toArray(),
+    place.db.listCollections({ name }, { nameOnly: true }).toArray(),
   );
-  const [known] = (await readLedger(db)).filter(({ _id }) => _id === part);
+  const known = (await readLedger(place)).find(one => one.part === part);
   if (taken !== undefined && known === undefined) {
     throw new ConnectorError(
       'name_taken',
-      `The database has a collection ${live(part)} that this tool did not make. Rename it.`,
+      `The database has a collection ${name} that this tool did not make for ${part}. Rename it, or choose another name with --tables.`,
     );
   }
 }
 
 /** Makes the live collection of a part, empty when it was not there. */
-export async function make(db: Store, part: Part): Promise<void> {
-  await refuseTakenName(db, part);
+export async function make(place: Place, part: Part): Promise<void> {
+  const { db, names } = place;
+  await refuseTakenName(place, part);
   const ledger = db.collection<Entry>(LEDGER);
   const record = async (layout: number): Promise<void> => {
     await step(
-      ledger.updateOne({ _id: part }, { $set: { layout } }, { upsert: true }),
+      ledger.updateOne(
+        { _id: names.key(part) },
+        { $set: { layout } },
+        { upsert: true },
+      ),
     );
   };
   // First, so that a run that is cut off here is known to be the tool's own.
   await record(0);
-  await makeIndexes(db, part, live(part));
+  await makeIndexes(db, part, names.tables[part]);
   await record(LAYOUT);
 }
 
 /** The year of the data of each part that has data. */
 export async function liveYears(
-  db: Store,
+  place: Place,
 ): Promise<Readonly<Partial<Record<Part, number>>>> {
-  const known = await readLedger(db);
+  const known = await readLedger(place);
   return Object.fromEntries(
-    known.flatMap(({ _id, year }) => (year === undefined ? [] : [[_id, year]])),
+    known.flatMap(({ part, year }) =>
+      year === undefined ? [] : [[part, year]],
+    ),
   );
 }
