@@ -28,7 +28,7 @@ ZIP codes in the same database it already uses.
 npm install zipcodekit @zipcodekit/mongodb
 ```
 
-You need MongoDB and Node.js 26 or newer.
+You need MongoDB and Node.js 22 or newer. On Node.js 22, use 22.24 or newer, because the MongoDB driver needs it.
 
 The connector comes with the `mongodb` driver. It has no command of its own. The `zipcodekit` command loads
 the connector when you use `--to mongodb`.
