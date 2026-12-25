@@ -57,7 +57,10 @@ try {
   const url = `mongodb://${docker('port', id, '27017')}/`;
   const planned = await planWhenReady(url);
   assert.equal(planned.error, '');
-  assert.match(planned.out, /^db\.zipcodekit_points\.createIndex/mu);
+  assert.match(
+    planned.out,
+    /^db\.getCollection\('zipcodekit_points'\)\.createIndex/mu,
+  );
   console.log('zipcodekit plan finds the installed connector');
 
   const connector = await connect(url);

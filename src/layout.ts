@@ -10,7 +10,10 @@ export const LAYOUT = 1;
 /** Where the connector keeps what it remembers: the layout and the year of each part. */
 export const LEDGER = 'zipcodekit_parts';
 
-export const live = (part: Part): string => `zipcodekit_${part}`;
+/**
+ * The collection that a load fills. A person cannot choose a name that starts like this, so it
+ * is never the collection of anyone.
+ */
 export const loading = (part: Part): string => `zipcodekit_loading_${part}`;
 
 interface Index {

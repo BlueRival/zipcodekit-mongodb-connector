@@ -34,7 +34,7 @@ The connector comes with the `mongodb` driver. It has no command of its own. The
 the connector when you use `--to mongodb`.
 
 The first two numbers of the connector's version must match those of `zipcodekit`. For example, use
-`@zipcodekit/mongodb` `0.1.x` with `zipcodekit` `0.1.x`.
+`@zipcodekit/mongodb` `0.2.x` with `zipcodekit` `0.2.x`.
 
 ## Quick start
 
@@ -60,10 +60,10 @@ npx zipcodekit plan --to mongodb
 
 ## Collections
 
-Zipcode Kit puts its collections in the database named in `ZIPCODEKIT_URL`. If you leave out the database name,
-Zipcode Kit uses `zipcodekit`.
+By default, Zipcode Kit uses the database named in `ZIPCODEKIT_URL`. If the address doesn't name a
+database, the default is `zipcodekit`.
 
-Every collection name starts with `zipcodekit_`. The land and water areas are in square meters.
+The default collection names start with `zipcodekit_`. The land and water areas are in square meters.
 
 | Collection              | One document for                 | Fields                                                                 |
 | ----------------------- | -------------------------------- | ---------------------------------------------------------------------- |
@@ -81,7 +81,42 @@ one collection and old data from another.
 
 **Any indexes you add to these collections yourself are gone after the next load.**
 
+## Choose where the data goes
+
+Both `load` and `plan` let you choose the database and collection names. Use `--database` to override
+the database name in `ZIPCODEKIT_URL`. If the database doesn't exist, MongoDB creates it during the load.
+
+Use `--tables` to name your collections. For example, you can put the coordinates in `zip_points`
+and the states in `zip_states` in a database called `maps`.
+
+```sh
+npx zipcodekit load --to mongodb --database maps \
+  --tables points=zip_points,states=zip_states
+```
+
+Each part you leave out of `--tables` keeps its default name. Here, MongoDB stores the counties in
+`zipcodekit_counties`.
+
+Separate the `part=name` pairs with commas. If you use `--include`, every part you name in `--tables`
+must also appear in `--include`.
+
+Database and collection names can contain letters, digits, underscores and hyphens. Start each name with
+a letter or an underscore. Collection names you choose can have up to 48 characters and can't start
+with `zipcodekit`.
+
+Zipcode Kit records what it loaded in `zipcodekit_parts`. If a collection already exists and Zipcode Kit
+didn't create it for that part, the command stops and leaves the collection alone.
+
+Use the same options for each update. If you choose new names, Zipcode Kit creates new collections
+and leaves the old ones alone.
+
 ## Queries
+
+The queries below use the default collection names. Substitute the names you chose with `--tables`.
+For example, replace `zipcodekit_points` with `zip_points`.
+
+In `mongosh`, a collection name with a hyphen needs `getCollection`. For example, use
+`db.getCollection('zip-points')` for a collection called `zip-points`.
 
 The examples use the [Node.js driver](https://www.mongodb.com/docs/drivers/node/current/). `db` is the database
 where you loaded the ZIP codes. We run all four queries against a real MongoDB in the connector's tests.

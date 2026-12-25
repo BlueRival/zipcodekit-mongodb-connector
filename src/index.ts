@@ -1,13 +1,26 @@
 // The connector of zipcodekit for MongoDB.
 
-import { type Connect, ConnectorError, type Dataset, PARTS } from 'zipcodekit';
-import { openDatabase, type Store } from './database.ts';
+import {
+  type Connect,
+  ConnectorError,
+  type Dataset,
+  type Part,
+  PARTS,
+} from 'zipcodekit';
+import { openDatabase } from './database.ts';
 import { startLoad } from './load.ts';
 import { type Lock, takeLock } from './lock.ts';
-import { liveYears, make, missingParts, stepsInShell } from './structure.ts';
+import { namesOf } from './names.ts';
+import {
+  liveYears,
+  make,
+  missingParts,
+  type Place,
+  stepsInShell,
+} from './structure.ts';
 
-async function refuseUnprepared(db: Store, dataset: Dataset): Promise<void> {
-  if ((await missingParts(db, dataset.parts)).length > 0) {
+async function refuseUnprepared(place: Place, dataset: Dataset): Promise<void> {
+  if ((await missingParts(place, dataset.parts)).length > 0) {
     throw new ConnectorError(
       'not_prepared',
       'The collections are missing or too old. Load without --data-only to make them.',
@@ -15,25 +28,33 @@ async function refuseUnprepared(db: Store, dataset: Dataset): Promise<void> {
   }
 }
 
-export const connect: Connect = async url => {
-  const database = await openDatabase(url);
-  const { db } = database;
+async function prepare(place: Place, parts: readonly Part[]): Promise<void> {
+  for (const part of await missingParts(place, parts)) {
+    await make(place, part);
+  }
+}
+
+export const connect: Connect = async (url, destination = {}) => {
+  const names = namesOf(destination);
+  const database = await openDatabase(url, destination.database);
+  const place: Place = { db: database.db, names };
   const locks: Lock[] = [];
   return {
     parts: PARTS,
+    tables: names.tables,
     plan: async parts =>
-      (await missingParts(db, parts)).flatMap(part => stepsInShell(part)),
+      (await missingParts(place, parts)).flatMap(part =>
+        stepsInShell(names, part),
+      ),
     prepare: async parts => {
-      for (const part of await missingParts(db, parts)) {
-        await make(db, part);
-      }
+      await prepare(place, parts);
     },
-    live: async () => await liveYears(db),
+    live: async () => await liveYears(place),
     begin: async dataset => {
-      await refuseUnprepared(db, dataset);
-      const lock = await takeLock(db);
+      await refuseUnprepared(place, dataset);
+      const lock = await takeLock(place.db);
       locks.push(lock);
-      return await startLoad(db, dataset, lock);
+      return await startLoad(place, dataset, lock);
     },
     close: async () => {
       // A load that was not ended does not block the next one.

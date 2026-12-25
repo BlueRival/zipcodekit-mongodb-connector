@@ -58,8 +58,14 @@ export async function step<Result>(
 const nameIn = (url: string): string | undefined =>
   /^[^:]+:\/\/[^/]+\/(?<name>[^?]+)/u.exec(url)?.groups?.['name'];
 
-/** Connects to the database at the address, or to the database zipcodekit there. */
-export async function openDatabase(url: string): Promise<Database> {
+/**
+ * Connects to the database with this name, or else to the one in the address, or else to the
+ * database zipcodekit there.
+ */
+export async function openDatabase(
+  url: string,
+  name?: string,
+): Promise<Database> {
   const client = new MongoClient(url, {
     appName: 'zipcodekit',
     // The driver waits 30 seconds for a server unless the address says otherwise.
@@ -69,7 +75,7 @@ export async function openDatabase(url: string): Promise<Database> {
   });
   await step(client.connect());
   return {
-    db: client.db(nameIn(url) ?? DEFAULT_NAME),
+    db: client.db(name ?? nameIn(url) ?? DEFAULT_NAME),
     async close() {
       await client.close();
     },

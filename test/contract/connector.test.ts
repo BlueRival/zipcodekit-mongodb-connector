@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { Collection } from 'mongodb';
+import { Collection, MongoClient } from 'mongodb';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import type { Batch, Connector } from 'zipcodekit';
 import { z } from 'zod';
@@ -92,15 +92,46 @@ describe('the collections of the person', () => {
   });
 });
 
+describe('the destination', () => {
+  it('is another database, and names that need quotes in the shell', async () => {
+    const connector = await target.connect({
+      database: 'other-zips',
+      tables: { points: 'my-zips' },
+    });
+    const client = new MongoClient(url());
+    try {
+      await connector.prepare(['points']);
+      const started = await connector.begin({ year: YEAR, parts: ['points'] });
+      await started.write(points('00001'));
+      await started.commit();
+      assert.deepEqual(await connector.live(), { points: YEAR });
+      const db = client.db('other-zips');
+      assert.equal(await db.collection('my-zips').countDocuments(), 1);
+      await db.dropDatabase();
+    } finally {
+      await connector.close();
+      await client.close();
+    }
+    assert.deepEqual(await zips('my-zips'), []);
+  });
+
+  it('is refused when it has a schema', async () => {
+    await assert.rejects(
+      target.connect({ schema: 'geo' }),
+      hasCode('not_supported'),
+    );
+  });
+});
+
 describe('the plan', () => {
   it('does what prepare does, when a person runs it', async () => {
     await using(async connector => {
       const plan = await connector.plan(['points', 'states']);
       await inDatabase(async db => {
-        // As mongosh does: a collection is a property of db.
-        const shell = new Proxy(db, {
-          get: (_, name) => db.collection(String(name)),
-        });
+        // As mongosh has it.
+        const shell = {
+          getCollection: (name: string) => db.collection(name),
+        };
         for (const step of plan) {
           await runInNewContext(step, { db: shell });
         }
