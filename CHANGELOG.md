@@ -1,5 +1,10 @@
 # Change log
 
+## 0.2.1 - 2026-12-25
+
+- Changed: The switches of all collections go out together, so the moment between the first and the last is shorter.
+- Fixed: The README says that a query that runs during the switch can end with error code 175, and that the app has to run it again.
+
 ## 0.2.0 - 2026-12-25
 
 - Added: `--database` and `--tables` choose the database and the names of the collections.
