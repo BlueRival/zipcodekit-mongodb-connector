@@ -244,6 +244,32 @@ describe('a load', () => {
   });
 });
 
+describe('the same counties twice', () => {
+  it('are there once', async () => {
+    await target.reset();
+    const areas = { landM2: 1, waterM2: 0 };
+    const records = ['08001', '08059'].map(county => ({
+      zip: '00001',
+      county,
+      name: 'A',
+      state: 'CO',
+      ...areas,
+    }));
+    for (const year of [2030, 2031]) {
+      await using(async connector => {
+        await connector.prepare(['counties']);
+        const started = await connector.begin({ year, parts: ['counties'] });
+        await started.write({ part: 'counties', records });
+        await started.commit();
+      });
+    }
+    const count = await inDatabase(
+      async db => await db.collection('zipcodekit_counties').countDocuments(),
+    );
+    assert.equal(count, 2);
+  });
+});
+
 describe('connect', () => {
   it('uses the database that the address names', async () => {
     const connector = await connect(new URL('/other', url()).href);

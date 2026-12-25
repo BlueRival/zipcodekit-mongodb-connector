@@ -2,7 +2,7 @@
 // puts each of them in the place of the live one, which MongoDB does in one step: a reader
 // sees the old collection or the new one, never a mix.
 
-import { type Dataset, type Load, type Part, PARTS } from 'zipcodekit';
+import { type Dataset, type Load, PARTS } from 'zipcodekit';
 import { step, type Store } from './database.ts';
 import { documentsOf, LEDGER, loading } from './layout.ts';
 import type { Lock } from './lock.ts';
@@ -15,30 +15,39 @@ export async function clear(db: Store): Promise<void> {
   }
 }
 
+// MongoDB switches one collection at a time. The switches go out together, before anything
+// else, so the moment between the first and the last is as short as it can be.
 async function publish(
   { db, names }: Place,
-  part: Part,
-  year: number,
+  { parts, year }: Dataset,
 ): Promise<void> {
-  await step(
-    db
-      .collection(loading(part))
-      .rename(names.tables[part], { dropTarget: true }),
+  await Promise.all(
+    parts.map(
+      async part =>
+        await step(
+          db
+            .collection(loading(part))
+            .rename(names.tables[part], { dropTarget: true }),
+        ),
+    ),
   );
-  await step(
-    db
-      .collection<Entry>(LEDGER)
-      .updateOne({ _id: names.key(part) }, { $set: { year } }),
-  );
+  for (const part of parts) {
+    await step(
+      db
+        .collection<Entry>(LEDGER)
+        .updateOne({ _id: names.key(part) }, { $set: { year } }),
+    );
+  }
 }
 
 /** Starts a load. The lock is released when it has ended either way. */
 export async function startLoad(
   place: Place,
-  { year, parts }: Dataset,
+  dataset: Dataset,
   lock: Lock,
 ): Promise<Load> {
   const { db } = place;
+  const { parts } = dataset;
   await clear(db);
   for (const part of parts) {
     await makeIndexes(db, part, loading(part));
@@ -51,9 +60,7 @@ export async function startLoad(
     },
     async commit() {
       await lock.check();
-      for (const part of parts) {
-        await publish(place, part, year);
-      }
+      await publish(place, dataset);
       await lock.release();
     },
     async rollback() {

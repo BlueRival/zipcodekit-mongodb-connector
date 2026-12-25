@@ -73,13 +73,23 @@ The default collection names start with `zipcodekit_`. The land and water areas 
 | `zipcodekit_boundaries` | each ZIP                         | `zip`, `boundary` (GeoJSON)                                            |
 | `zipcodekit_parts`      | each collection above            | What the connector remembers                                           |
 
-Your app keeps reading the old collections until Zipcode Kit finishes loading the new data. Zipcode Kit
-refuses a second load while one is running.
+Running the same `load` command again never creates duplicates. Zipcode Kit refuses a second load while
+one is running.
 
-MongoDB switches to the new collections one at a time. During the switch, your app can read new data from
-one collection and old data from another.
+Zipcode Kit builds new collections while your app reads the old ones. Once the new collections are
+complete, Zipcode Kit sends MongoDB all the switch requests together.
 
-**Any indexes you add to these collections yourself are gone after the next load.**
+MongoDB can only switch one collection at a time. In our tests on one machine, the first and last
+switches were at most 4 milliseconds apart. In that time, your app can read new data from one
+collection and old data from another.
+
+A query on one collection returns either the old data or the new data, never a mix. Any query still
+running when its collection switches can fail. The error is a `MongoServerError` with code 175
+(`QueryPlanKilled`). We saw this error on a query for just a few hundred documents. In our tests,
+looking up one ZIP code by index never failed. The driver doesn't retry the query. Your app has to
+catch the error and run the query again from the start. It then gets the new data.
+
+**The next load removes any fields or indexes you added to these collections.**
 
 ## Choose where the data goes
 
