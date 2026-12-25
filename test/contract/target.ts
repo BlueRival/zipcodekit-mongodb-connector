@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { type Db, MongoClient } from 'mongodb';
+import { type Db, MongoClient, MongoServerError } from 'mongodb';
 import { z } from 'zod';
 import { PARTS, type Tables } from 'zipcodekit';
 import type { Queries, TestTarget } from 'zipcodekit/test-kit';
@@ -37,14 +37,38 @@ export async function inDatabase<Result>(
   }
 }
 
+const COLLECTION_SWITCHED = 175;
+
+// MongoDB ends a query that still runs when its collection switches. The README tells an app
+// to run it again, and so does this. Any other error is a failure.
+async function askAgainAfterSwitch<Result>(
+  ask: () => Promise<Result>,
+): Promise<Result> {
+  for (;;) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (
+        !(error instanceof MongoServerError) ||
+        error.code !== COLLECTION_SWITCHED
+      ) {
+        throw error;
+      }
+    }
+  }
+}
+
 // Runs a query of the README with these values for its variables.
 const run = async <Schema extends z.ZodType>(
   schema: Schema,
   code: string,
   values: Readonly<Record<string, string | number>>,
 ): Promise<z.output<Schema>> =>
-  await inDatabase(async db =>
-    schema.parse(await runInNewContext(code, { ...values, db })),
+  await inDatabase(
+    async db =>
+      await askAgainAfterSwitch(async () =>
+        schema.parse(await runInNewContext(code, { ...values, db })),
+      ),
   );
 
 const zipsSchema = z
