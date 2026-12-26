@@ -15,6 +15,8 @@
 With the MongoDB connector for [Zipcode Kit](https://github.com/BlueRival/zipcodekit), your app can look up
 ZIP codes in the same database it already uses.
 
+If you're new to ZIP codes, read [how US ZIP codes work](https://bluerival.com/oss/zipcodekit/zip-codes).
+
 - **Locations.** Each ZIP code has a longitude and latitude.
 - **States.** You can list every ZIP code in a state.
 - **Counties.** You get every county each ZIP code covers.
