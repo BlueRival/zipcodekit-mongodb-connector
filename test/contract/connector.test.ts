@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import type { Batch, Connector } from 'zipcodekit';
 import { z } from 'zod';
 import { connectorTests } from 'zipcodekit/test-kit';
-import { connect } from '../../src/index.ts';
+import { connect } from '../../src/connector.ts';
 import { inDatabase, target, url } from './target.ts';
 
 describe('the test kit', () => {

@@ -17,6 +17,7 @@ ZIP codes in the same database it already uses.
 
 If you're new to ZIP codes, read [how US ZIP codes work](https://bluerival.com/oss/zipcodekit/zip-codes).
 
+- **App client.** You can look up ZIP codes in your Node.js app without writing queries.
 - **Locations.** Each ZIP code has a longitude and latitude.
 - **States.** You can list every ZIP code in a state.
 - **Counties.** You get every county each ZIP code covers.
@@ -32,11 +33,16 @@ npm install zipcodekit @zipcodekit/mongodb
 
 You need MongoDB and Node.js 22 or newer. On Node.js 22, use 22.24 or newer, because the MongoDB driver needs it.
 
-The connector comes with the `mongodb` driver. It has no command of its own. The `zipcodekit` command loads
-the connector when you use `--to mongodb`.
+Install both `zipcodekit` and `@zipcodekit/mongodb` on the machine that loads the data. A machine that
+only runs your app needs `@zipcodekit/mongodb`. The package comes with the MongoDB driver, the
+library it uses to talk to the database.
 
-The first two numbers of the connector's version must match those of `zipcodekit`. For example, use
-`@zipcodekit/mongodb` `0.2.x` with `zipcodekit` `0.2.x`.
+All Zipcode Kit packages in a release share the first two version numbers, such as `0.3`. Use packages
+with matching first two numbers on the machine that loads the data. Your app can use an older database
+package if its first version number matches the package that loaded the data.
+
+Your app can also use a newer package. If the older data lacks something the client needs, you get
+an `older_layout` error. Load the data again with the newer version.
 
 ## Quick start
 
@@ -59,6 +65,62 @@ to your database address and run `plan`. The command changes nothing.
 ```sh
 npx zipcodekit plan --to mongodb
 ```
+
+## Look up ZIP codes in your app
+
+Starting in version 0.3, `openClient()` gives your Node.js app a client that looks up ZIP codes for you.
+The database user your app connects as only needs permission to read the ZIP code data.
+
+```ts
+import { openClient } from '@zipcodekit/mongodb';
+
+const url = 'mongodb://user:password@localhost:27017/mydatabase';
+const zips = await openClient({ url });
+
+try {
+  console.log(await zips.find('80203'));
+  const states = await zips.states('80203');
+  console.log(states.map(({ state }) => state)); // Includes 'CO'.
+} finally {
+  await zips.close();
+}
+```
+
+Open one client when your app starts. It keeps its database connections open and can answer many
+calls at once. Call `close()` when your app stops.
+
+Pass a ZIP code as a string. Pass a `place` as `{ lon, lat }`, with longitude and latitude in degrees.
+
+| Method                    | What it returns                                                                  | Part it needs |
+| ------------------------- | -------------------------------------------------------------------------------- | ------------- |
+| `find(zip)`               | The ZIP code, a point in its area and its land and water sizes in square meters. | `points`      |
+| `near(place, kilometers)` | ZIP codes whose points are within that distance, nearest first.                  | `points`      |
+| `distance(from, to)`      | The distance in kilometers between the points of two ZIP codes.                  | `points`      |
+| `states(zip)`             | States the ZIP code is in, with the most ZIP code land first.                    | `states`      |
+| `inState(state)`          | ZIP codes in a state, in ZIP code order. Pass the state's two letters.           | `states`      |
+| `counties(zip)`           | Counties the ZIP code is in, with the most ZIP code land first.                  | `counties`    |
+| `inCounty(county)`        | ZIP codes in a county, in ZIP code order. Pass the county's five digits.         | `counties`    |
+| `containing(place)`       | ZIP codes whose areas contain the place, in ZIP code order.                      | `boundaries`  |
+| `boundary(zip)`           | The ZIP code's shape in GeoJSON, a format for geographic data.                   | `boundaries`  |
+| `loaded()`                | The parts in the database and the year of each.                                  | None          |
+| `close()`                 | No value. It closes the database connections.                                    | None          |
+
+A place on the line between two ZIP code areas can be in both. If a ZIP code you ask for is missing
+from the data, `find()`, `distance()` and `boundary()` return `undefined`. Methods that return lists
+can return an empty list.
+
+The default load includes `points`, `states` and `counties`. Load `boundaries` to use `containing()` or
+`boundary()`. If a call needs a part you haven't loaded, the call fails with a `ClientError` whose
+`code` is `not_loaded`. The error message gives you the command to load that part. After the load,
+call the method again on the same client. Your app can keep running.
+
+If you chose a database name with `--database`, pass it as `database` to `openClient()`. Pass the names from
+`--tables` in a `tables` object, such as `tables: { points: 'zip_points' }`.
+
+The `postgres`, `mysql`, `mariadb`, `mongodb`, `elasticsearch` and `opensearch` packages have the same
+client and give the same answers. To change databases, change the package name in your import and
+the address you pass to `openClient()`. For a place very close to a boundary, `containing()` can
+give a different answer because databases draw the line between two corners differently.
 
 ## Collections
 
@@ -123,6 +185,9 @@ Use the same options for each update. If you choose new names, Zipcode Kit creat
 and leaves the old ones alone.
 
 ## Queries
+
+For ZIP code lookups in a Node.js app, use `openClient()`. Use queries to combine ZIP code data with
+your own tables or to use it in an app written in a language other than JavaScript or TypeScript.
 
 The queries below use the default collection names. Substitute the names you chose with `--tables`.
 For example, replace `zipcodekit_points` with `zip_points`.

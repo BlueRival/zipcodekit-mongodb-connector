@@ -10,7 +10,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { connect } from '@zipcodekit/mongodb';
+import { openClient } from '@zipcodekit/mongodb';
+import { connect } from '@zipcodekit/mongodb/connector';
 
 const here = import.meta.dirname;
 // The zipcodekit that the connector uses.
@@ -79,6 +80,15 @@ try {
   await connector.close();
   assert.doesNotMatch(plan(url).out, /createIndex/u);
   console.log('the installed connector loads a record');
+
+  const client = await openClient({ url });
+  assert.deepEqual(await client.find('80203'), record);
+  await assert.rejects(client.states('80203'), {
+    code: 'not_loaded',
+    message: /zipcodekit load --to mongodb/u,
+  });
+  await client.close();
+  console.log('the installed client finds it');
 } finally {
   docker('stop', id);
 }

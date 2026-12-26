@@ -7,7 +7,7 @@ import { type Db, MongoClient, MongoServerError } from 'mongodb';
 import { z } from 'zod';
 import { PARTS, type Tables } from 'zipcodekit';
 import type { Queries, TestTarget } from 'zipcodekit/test-kit';
-import { connect } from '../../src/index.ts';
+import { connect } from '../../src/connector.ts';
 
 const METERS = 1000;
 

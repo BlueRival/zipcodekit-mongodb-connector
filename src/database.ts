@@ -3,6 +3,7 @@
 import { type Db, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { ConnectorError, type ConnectorErrorCode } from 'zipcodekit';
+import { nameIn, optionsFor } from './address.ts';
 
 /** The part of a database of the driver that is used here. */
 export type Store = Pick<Db, 'collection' | 'listCollections'>;
@@ -12,7 +13,6 @@ export interface Database {
   close(): Promise<void>;
 }
 
-const DEFAULT_NAME = 'zipcodekit';
 type Meaning = readonly [ConnectorErrorCode, string];
 type Meanings = Readonly<Record<number, Meaning>>;
 
@@ -54,10 +54,6 @@ export async function step<Result>(
   });
 }
 
-// mongodb://user:password@host1,host2/name?options
-const nameIn = (url: string): string | undefined =>
-  /^[^:]+:\/\/[^/]+\/(?<name>[^?]+)/u.exec(url)?.groups?.['name'];
-
 /**
  * Connects to the database with this name, or else to the one in the address, or else to the
  * database zipcodekit there.
@@ -66,16 +62,10 @@ export async function openDatabase(
   url: string,
   name?: string,
 ): Promise<Database> {
-  const client = new MongoClient(url, {
-    appName: 'zipcodekit',
-    // The driver waits 30 seconds for a server unless the address says otherwise.
-    ...(url.includes('serverSelectionTimeoutMS=')
-      ? {}
-      : { serverSelectionTimeoutMS: 10_000 }),
-  });
+  const client = new MongoClient(url, optionsFor(url));
   await step(client.connect());
   return {
-    db: client.db(name ?? nameIn(url) ?? DEFAULT_NAME),
+    db: client.db(name ?? nameIn(url)),
     async close() {
       await client.close();
     },
