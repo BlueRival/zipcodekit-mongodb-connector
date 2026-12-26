@@ -1,5 +1,9 @@
 # Change log
 
+## 0.2.2 - 2026-12-26
+
+- Changed: The README links an explanation of US ZIP codes.
+
 ## 0.2.1 - 2026-12-25
 
 - Changed: The switches of all collections go out together, so the moment between the first and the last is shorter.
