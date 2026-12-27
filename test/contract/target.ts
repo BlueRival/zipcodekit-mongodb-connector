@@ -37,6 +37,32 @@ export async function inDatabase<Result>(
   }
 }
 
+const NO_SUCH_USER = 11;
+
+/** Adds the user reader, who may read the database or do nothing. */
+export async function addReader(mayRead: boolean): Promise<void> {
+  const client = new MongoClient(url());
+  try {
+    const admin = client.db('admin');
+    await admin
+      .command({ dropUser: 'reader' })
+      .catch((error: Readonly<Error>) => {
+        if (!(
+          error instanceof MongoServerError && error.code === NO_SUCH_USER
+        )) {
+          throw error;
+        }
+      });
+    await admin.command({
+      createUser: 'reader',
+      pwd: 'reader',
+      roles: mayRead ? [{ role: 'read', db: 'zipcodekit' }] : [],
+    });
+  } finally {
+    await client.close();
+  }
+}
+
 const COLLECTION_SWITCHED = 175;
 
 // MongoDB ends a query that still runs when its collection switches. The README tells an app

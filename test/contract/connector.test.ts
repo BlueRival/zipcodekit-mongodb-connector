@@ -272,7 +272,9 @@ describe('the same counties twice', () => {
 
 describe('connect', () => {
   it('uses the database that the address names', async () => {
-    const connector = await connect(new URL('/other', url()).href);
+    const other = new URL(url());
+    other.pathname = '/other';
+    const connector = await connect(other.href);
     await connector.prepare(['points']);
     await connector.close();
     await using(async inDefault => {
