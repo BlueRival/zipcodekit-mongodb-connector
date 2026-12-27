@@ -1,6 +1,7 @@
 // The names of the live collections, from what the person chose.
 
-import { ConnectorError, type Destination, type Part } from 'zipcodekit';
+import type { Destination } from 'zipcodekit';
+import { ClientError, type Part } from './shared/index.ts';
 
 export interface Names {
   /** The name of the collection of each part. */
@@ -11,9 +12,9 @@ export interface Names {
 
 export function namesOf({ schema, tables: chosen = {} }: Destination): Names {
   if (schema !== undefined) {
-    throw new ConnectorError(
+    throw new ClientError(
       'not_supported',
-      'MongoDB has no schemas. Leave --schema out.',
+      'MongoDB has no schemas. Leave the schema out.',
     );
   }
   return {

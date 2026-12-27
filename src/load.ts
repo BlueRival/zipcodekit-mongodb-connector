@@ -5,8 +5,9 @@
 import { type Dataset, type Load, PARTS } from 'zipcodekit';
 import { step, type Store } from './database.ts';
 import { documentsOf, LEDGER, loading } from './layout.ts';
+import type { Entry } from './ledger.ts';
 import type { Lock } from './lock.ts';
-import { type Entry, makeIndexes, type Place } from './structure.ts';
+import { makeIndexes, type Place } from './structure.ts';
 
 /** Removes what a load has left. */
 export async function clear(db: Store): Promise<void> {
