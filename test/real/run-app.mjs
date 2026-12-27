@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { ClientError, openClient } from '@zipcodekit/mongodb';
+import { ClientError, connect } from '@zipcodekit/mongodb';
 
 const installed = join(import.meta.dirname, 'node_modules', '@zipcodekit');
 assert.ok(existsSync(join(installed, 'mongodb', 'node_modules')));
@@ -15,7 +15,7 @@ assert.ok(
 );
 
 await assert.rejects(
-  openClient({
+  connect({
     url: 'mongodb://user:secret@127.0.0.1:1/?serverSelectionTimeoutMS=50',
   }),
   error => error instanceof ClientError && error.code === 'unreachable',

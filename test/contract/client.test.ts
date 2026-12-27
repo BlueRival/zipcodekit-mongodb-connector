@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'vitest';
-import { connect } from '../../src/connector.ts';
-import { openClient } from '../../src/index.ts';
+import { connect as connectLoader } from '../../src/connector.ts';
+import { connect } from '../../src/index.ts';
 import { ask } from '../../src/source.ts';
 import {
   type ClientTarget,
@@ -15,13 +15,13 @@ import { EVERYTHING } from '../shared/data.ts';
 import { inDatabase, target, url } from './target.ts';
 
 const clientTarget: ClientTarget = {
-  open: async location => await openClient({ url: url(), ...location }),
+  open: async location => await connect({ url: url(), ...location }),
   openNowhere: async () =>
-    await openClient({
+    await connect({
       url: 'mongodb://user:secret@127.0.0.1:1/?serverSelectionTimeoutMS=50',
     }),
   async load(data, location) {
-    await loadWith(await connect(url(), location), data);
+    await loadWith(await connectLoader(url(), location), data);
   },
   reset: async () => {
     await target.reset();
@@ -44,25 +44,25 @@ describe('the client of MongoDB', () => {
     const wrong = new URL(url());
     wrong.username = 'nobody';
     wrong.password = 'wrong';
-    await assert.rejects(openClient({ url: wrong.href }), { code: 'denied' });
+    await assert.rejects(connect({ url: wrong.href }), { code: 'denied' });
   });
 
   it('looks in the database that is named, or else in the address', async () => {
-    const elsewhere = await openClient({ url: url(), database: 'other' });
+    const elsewhere = await connect({ url: url(), database: 'other' });
     assert.deepEqual(await elsewhere.loaded(), {});
     await elsewhere.close();
     const named = new URL(url());
     named.pathname = '/zipcodekit';
-    const client = await openClient({ url: named.href });
+    const client = await connect({ url: named.href });
     assert.equal((await client.find('80001'))?.zip, '80001');
     await client.close();
-    await assert.rejects(openClient({ url: url(), schema: 'mine' }), {
+    await assert.rejects(connect({ url: url(), schema: 'mine' }), {
       code: 'not_supported',
     });
   });
 
   it('says that the server could not answer', async () => {
-    const client = await openClient({ url: url() });
+    const client = await connect({ url: url() });
     await inDatabase(async db => {
       await db.collection('zipcodekit_points').drop();
       await db.createCollection('zipcodekit_points', {
