@@ -10,7 +10,7 @@
 
 **Zipcode Kit loads US ZIP codes into MongoDB and keeps the old data live until the new data is ready.**
 
-[Documentation](https://bluerival.com/oss/zipcodekit/mongodb) &middot; [Change log](https://github.com/BlueRival/zipcodekit-mongodb-connector/blob/main/CHANGELOG.md)
+[Documentation](https://bluerival.com/oss/zipcodekit/databases#mongodb) &middot; [Change log](https://github.com/BlueRival/zipcodekit-mongodb-connector/blob/main/CHANGELOG.md)
 
 With the MongoDB connector for [Zipcode Kit](https://github.com/BlueRival/zipcodekit), your app can look up
 ZIP codes in the same database it already uses.

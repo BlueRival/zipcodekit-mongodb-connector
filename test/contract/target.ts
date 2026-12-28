@@ -3,10 +3,11 @@
 
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { type Db, MongoClient, MongoServerError } from 'mongodb';
+import { Collection, type Db, MongoClient, MongoServerError } from 'mongodb';
+import { vi } from 'vitest';
 import { z } from 'zod';
 import { PARTS, type Tables } from 'zipcodekit';
-import type { Queries, TestTarget } from 'zipcodekit/test-kit';
+import type { DatabaseTarget, Queries, ReadPart } from 'zipcodekit/test-kit';
 import { connect } from '../../src/connector.ts';
 
 const METERS = 1000;
@@ -132,7 +133,37 @@ const queriesOf = (tables: Tables): Queries => ({
     await run(zipsSchema, withTables(atQuery, tables), { lon, lat }),
 });
 
-export const target: TestTarget = {
+const addressOf = (
+  change: Readonly<{ password?: string; pathname?: string }>,
+): string => {
+  const address = new URL(url());
+  Object.assign(address, change);
+  return address.href;
+};
+
+const OTHER = 'other-zips';
+
+async function inOther<Result>(
+  work: (db: Readonly<Pick<Db, UsedOfDb>>) => Promise<Result>,
+): Promise<Result> {
+  const client = new MongoClient(url());
+  try {
+    return await work(client.db(OTHER));
+  } finally {
+    await client.close();
+  }
+}
+
+const distinctZips = z.array(z.string());
+
+const AREAS = { _id: 0, landM2: 1, waterM2: 1 };
+const FIELDS: Readonly<Record<ReadPart, Readonly<Record<string, number>>>> = {
+  points: { zip: 1, lon: 1, lat: 1, ...AREAS },
+  states: { zip: 1, state: 1, fips: 1, name: 1, ...AREAS },
+  counties: { zip: 1, county: 1, name: 1, state: 1, ...AREAS },
+};
+
+export const target: DatabaseTarget = {
   connect: async destination => await connect(url(), destination),
   async reset() {
     await inDatabase(async db => await db.dropDatabase());
@@ -145,6 +176,96 @@ export const target: TestTarget = {
           .updateMany({}, { $set: { layout: 1000 } }),
     );
   },
+  connectTo: async address => await connect(address),
+  nowhere: 'mongodb://user:secret@127.0.0.1:1/?serverSelectionTimeoutMS=50',
+  wrongPassword: () => addressOf({ password: 'wrong' }),
+  records: async part =>
+    await inDatabase(
+      async db =>
+        await db
+          .collection(`zipcodekit_${part}`)
+          .find()
+          .project(FIELDS[part])
+          .toArray(),
+    ),
+  async runPlan(steps) {
+    await inDatabase(async db => {
+      // As mongosh has it.
+      const shell = { getCollection: (name: string) => db.collection(name) };
+      for (const step of steps) {
+        await runInNewContext(step, { db: shell });
+      }
+    });
+  },
+  async addForeignPoints() {
+    await inDatabase(
+      async db =>
+        await db.collection('zipcodekit_points').insertOne({ zip: 'mine' }),
+    );
+    return async () =>
+      await inDatabase(
+        async db =>
+          (await db
+            .collection('zipcodekit_points')
+            .countDocuments({ zip: 'mine' })) === 1,
+      );
+  },
+  elsewhere: {
+    destination: { database: OTHER, tables: { points: 'my-zips' } },
+    url: () => addressOf({ pathname: `/${OTHER}` }),
+    async make() {
+      await inOther(async db => await db.dropDatabase());
+    },
+    async remove() {
+      await inOther(async db => await db.dropDatabase());
+    },
+    zips: async () =>
+      await inOther(async db =>
+        distinctZips.parse(await db.collection('my-zips').distinct('zip')),
+      ),
+  },
+  refusedDestinations: [
+    { destination: { schema: 'geo' }, code: 'not_supported' },
+  ],
+  async addView() {
+    await inDatabase(
+      async db =>
+        await db.createCollection('mine', {
+          viewOn: 'zipcodekit_points',
+          pipeline: [],
+        }),
+    );
+    return async () =>
+      await inDatabase(async db =>
+        distinctZips
+          .parse(await db.collection('mine').distinct('zip'))
+          .toSorted((one, other) => one.localeCompare(other)),
+      );
+  },
+  addReference: undefined,
+  cutLoad: undefined,
+  lock: {
+    renewedEvery: 30_000,
+    async expire() {
+      await inDatabase(
+        async db =>
+          await db
+            .collection<{ _id: string }>('zipcodekit_parts')
+            .updateOne({ _id: 'lock' }, { $set: { until: new Date(0) } }),
+      );
+    },
+    failNextRenewal() {
+      const update = vi
+        .spyOn(Collection.prototype, 'updateOne')
+        .mockRejectedValueOnce(new Error('The connection broke.'));
+      return () => {
+        const wasTried = update.mock.calls.length === 1;
+        update.mockRestore();
+        return wasTried;
+      };
+    },
+  },
+  badBoundary: 'geo keys',
   queries: queriesOf({}),
   queriesOf,
 };
