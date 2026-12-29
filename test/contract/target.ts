@@ -118,7 +118,14 @@ const withTables = (query: string, tables: Tables): string =>
     query,
   );
 
+const tagsSchema = z
+  .object({ tags: z.array(z.string()).readonly() })
+  .nullable()
+  .transform(found => found?.tags);
+
 const queriesOf = (tables: Tables): Queries => ({
+  tags: async zip =>
+    await run(tagsSchema, withTables(zipQuery, tables), { zip }),
   zip: async zip =>
     await run(placeSchema, withTables(zipQuery, tables), { zip }),
   inState: async state =>
@@ -158,7 +165,7 @@ const distinctZips = z.array(z.string());
 
 const AREAS = { _id: 0, landM2: 1, waterM2: 1 };
 const FIELDS: Readonly<Record<ReadPart, Readonly<Record<string, number>>>> = {
-  points: { zip: 1, lon: 1, lat: 1, ...AREAS },
+  points: { zip: 1, lon: 1, lat: 1, tags: 1, ...AREAS },
   states: { zip: 1, state: 1, fips: 1, name: 1, ...AREAS },
   counties: { zip: 1, county: 1, name: 1, state: 1, ...AREAS },
 };

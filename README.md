@@ -37,7 +37,7 @@ Install both `zipcodekit` and `@zipcodekit/mongodb` on the machine that loads th
 only runs your app needs `@zipcodekit/mongodb`. The package comes with the MongoDB driver, the
 library it uses to talk to the database.
 
-All Zipcode Kit packages in a release share the first two version numbers, such as `0.4`. Use packages
+All Zipcode Kit packages in a release share the first two version numbers, such as `0.5`. Use packages
 with matching first two numbers on the machine that loads the data. Your app can use an older database
 package if its first version number matches the package that loaded the data.
 
@@ -131,9 +131,13 @@ database, the default is `zipcodekit`.
 
 The default collection names start with `zipcodekit_`. The land and water areas are in square meters.
 
+Each point also has `tags`, a list that says what kind of ZIP code it is: `standard`, `po-box`,
+`single-organization` or `military`. A military ZIP code also has `apo`, `fpo` or `dpo`. The list is empty when the
+kind is not known.
+
 | Collection              | One document for                 | Fields                                                                 |
 | ----------------------- | -------------------------------- | ---------------------------------------------------------------------- |
-| `zipcodekit_points`     | each ZIP                         | `zip`, `lon`, `lat`, `landM2`, `waterM2`, `point` (GeoJSON)            |
+| `zipcodekit_points`     | each ZIP                         | `zip`, `lon`, `lat`, `landM2`, `waterM2`, `tags`, `point` (GeoJSON)    |
 | `zipcodekit_states`     | each ZIP in each of its states   | `zip`, `state` (`CO`), `fips` (`08`), `name`, `landM2`, `waterM2`      |
 | `zipcodekit_counties`   | each ZIP in each of its counties | `zip`, `county` (`08059`), `name`, `state` (`CO`), `landM2`, `waterM2` |
 | `zipcodekit_boundaries` | each ZIP                         | `zip`, `boundary` (GeoJSON)                                            |
