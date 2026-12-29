@@ -4,7 +4,7 @@
 
 import { type Dataset, type Load, PARTS } from 'zipcodekit';
 import { step, type Store } from './database.ts';
-import { documentsOf, LEDGER, loading } from './layout.ts';
+import { documentsOf, LAYOUT, LEDGER, loading } from './layout.ts';
 import type { Entry } from './ledger.ts';
 import type { Lock } from './lock.ts';
 import { makeIndexes, type Place } from './structure.ts';
@@ -36,7 +36,10 @@ async function publish(
     await step(
       db
         .collection<Entry>(LEDGER)
-        .updateOne({ _id: names.key(part) }, { $set: { year } }),
+        .updateOne(
+          { _id: names.key(part) },
+          { $set: { layout: LAYOUT, year } },
+        ),
     );
   }
 }

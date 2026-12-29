@@ -15,7 +15,10 @@ export interface Place {
 const ledgerOf = async ({ db, names }: Place): Promise<readonly Known[]> =>
   await step(readLedger(db, names));
 
-/** The parts whose collection is missing or older than this version makes it. */
+/**
+ * The parts whose collection is missing. One with an older layout is there: the load puts a new
+ * collection in its place, and until then its documents keep the layout that the ledger says.
+ */
 export async function missingParts(
   place: Place,
   parts: readonly Part[],
@@ -28,7 +31,7 @@ export async function missingParts(
     );
   }
   return parts.filter(
-    part => !known.some(one => one.part === part && one.layout === LAYOUT),
+    part => !known.some(one => one.part === part && one.layout > 0),
   );
 }
 

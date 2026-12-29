@@ -5,7 +5,7 @@
 import type { Batch, Part } from 'zipcodekit';
 
 /** The version of what is described here. */
-export const LAYOUT = 1;
+export const LAYOUT = 2;
 
 /** Where the connector keeps what it remembers: the layout and the year of each part. */
 export const LEDGER = 'zipcodekit_parts';
